@@ -199,12 +199,24 @@
     const recap = recapCuisine(l);
     const titre = vendrediChoisi === "toutes" ? "Toutes les commandes" : joliDate(vendrediChoisi);
     $('[data-panneau="cuisine"]').innerHTML = `
-      <h2>À préparer · ${ech(titre)}</h2>
-      <p class="petit-texte" style="margin:-4px 0 16px">${l.length} commande${l.length > 1 ? "s" : ""} (hors annulées). Le contenu des formules est déjà compté dans chaque catégorie.</p>
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
+        <h2 style="margin:0">À préparer · ${ech(titre)}</h2>
+        ${recap.length ? `<button type="button" class="bouton petit ne-pas-imprimer" id="pdf-preparation">📄 PDF sur une page</button>` : ""}
+      </div>
+      <p class="petit-texte" style="margin:6px 0 16px">${l.length} commande${l.length > 1 ? "s" : ""} (hors annulées). Le contenu des formules est déjà compté dans chaque catégorie.</p>
       ${recap.length ? `<div class="blocs">${recap.map(([cat, m]) => `
         <div class="bloc"><h3>${ech(cat)}</h3><ul>${[...m.entries()].sort((a, b) => b[1] - a[1]).map(([nom, n]) =>
           `<li><span>${ech(nom)}</span><b>${n}</b></li>`).join("")}</ul></div>`).join("")}</div>`
         : `<p class="message">Rien à préparer pour cette date.</p>`}`;
+    const b = $("#pdf-preparation");
+    if (b) b.addEventListener("click", () => {
+      // Impression de la seule page « À préparer », serrée pour tenir sur une feuille A4.
+      // Dans la fenêtre d'impression, choisir « Enregistrer au format PDF ».
+      document.body.classList.add("impression-prep");
+      const fin = () => { document.body.classList.remove("impression-prep"); window.removeEventListener("afterprint", fin); };
+      window.addEventListener("afterprint", fin);
+      setTimeout(() => window.print(), 50);
+    });
   }
 
   /* ---------- Commandes une par une ---------- */

@@ -113,6 +113,18 @@
     .erreur-admin { color: #8a2e22; font-weight: 500; }
     .petit-texte { font-size: .85rem; color: var(--texte-doux); }
     @media print {
+      @page { size: A4; margin: 10mm; }
+      body.impression-prep #entete, body.impression-prep #pied, body.impression-prep .outils, body.impression-prep #maj-info,
+      body.impression-prep .onglets, body.impression-prep .admin > div:first-child, body.impression-prep [data-panneau]:not([data-panneau="cuisine"]) { display: none !important; }
+      body.impression-prep [data-panneau="cuisine"] { display: block !important; padding: 0 !important; }
+      body.impression-prep .admin { padding: 0 !important; gap: 0 !important; }
+      body.impression-prep .conteneur { max-width: none; padding: 0; }
+      body.impression-prep [data-panneau="cuisine"] h2 { font-size: 18pt !important; }
+      body.impression-prep .blocs { display: block !important; columns: 3; column-gap: 8mm; }
+      body.impression-prep .bloc { padding: 6px 8px !important; margin: 0 0 6px !important; border-radius: 6px; font-size: 9.5pt; display: inline-block; width: 100%; }
+      body.impression-prep .bloc h3 { font-size: 12pt !important; margin-bottom: 3px !important; padding-bottom: 2px !important; }
+      body.impression-prep .bloc li { padding: 2px 0 !important; }
+      body.impression-prep .bloc li b { font-size: 10.5pt !important; }
       #entete, #pied, .outils, .onglets, .etats, .ne-pas-imprimer, .commander-flottant { display: none !important; }
       [data-panneau] { display: block !important; }
       [data-panneau="visites"], [data-panneau="ca"], [data-panneau="clients"], [data-panneau="tirage"], [data-panneau="carte"] { display: none !important; }
