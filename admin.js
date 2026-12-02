@@ -23,22 +23,32 @@
     return r.json();
   }
 
-  async function charger() {
-    $("#maj-info").textContent = "Chargement…";
-    try {
-      const r = await appel("lister");
-      if (!r.ok) {
-        if (r.erreur === "mdp") { deconnecter("E-mail ou mot de passe incorrect."); return; }
-        throw new Error(r.erreur);
-      }
+  /* Dernières données gardées sur cet appareil : l'admin s'affiche tout de suite,
+     puis se met à jour en arrière-plan avec Google */
+  const CLE_CACHE = "sarah-admin-cache";
+  function afficherDonnees(r, depuisCache) {
       commandes = r.commandes || []; visites = r.visites || []; tirages = r.tirages || [];
       if (!brouillonModifie) { reglages = r.reglages || {}; brouillon = JSON.parse(JSON.stringify(reglages)); }
       if (r.tableur) { $("#lien-tableur").href = r.tableur; $("#lien-tableur").hidden = false; }
       $("#connexion").hidden = true; $("#espace").hidden = false;
       try { sessionStorage.setItem("sarah-admin-session", "1"); } catch (e) { /* ignoré */ }
-      $("#maj-info").textContent = "Mis à jour à " + new Date().toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }) +
+      $("#maj-info").textContent = depuisCache ? "⏳ Mise à jour en cours…" : "Mis à jour à " + new Date().toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }) +
         ` · ${commandes.length} commande${commandes.length > 1 ? "s" : ""} au total`;
       remplirVendredis(); afficher();
+  }
+  async function charger() {
+    let cache = null;
+    if (!demo) { try { cache = JSON.parse(localStorage.getItem(CLE_CACHE)); } catch (e) { cache = null; } }
+    if (cache && cache.email === email && cache.r) afficherDonnees(cache.r, true);
+    else $("#maj-info").textContent = "Chargement…";
+    try {
+      const r = await appel("lister");
+      if (!r.ok) {
+        if (r.erreur === "mdp") { try { localStorage.removeItem(CLE_CACHE); } catch (e) { /* ignoré */ } deconnecter("E-mail ou mot de passe incorrect."); return; }
+        throw new Error(r.erreur);
+      }
+      afficherDonnees(r, false);
+      if (!demo) { try { localStorage.setItem(CLE_CACHE, JSON.stringify({ email, r })); } catch (e) { /* trop gros ou navigation privée : ignoré */ } }
     } catch (e) {
       const msg = e.message === "config"
         ? "Le service des commandes n'est pas encore branché (urlCommandes vide dans donnees.js)."
@@ -49,7 +59,7 @@
   }
 
   function deconnecter(message) {
-    mdp = ""; ecrire(CLE_MDP, null);
+    mdp = ""; ecrire(CLE_MDP, null); ecrire(CLE_CACHE, null);
     try { sessionStorage.removeItem("sarah-admin-session"); } catch (e) { /* ignoré */ }
     if (email) $("#email-admin").value = email;
     $("#espace").hidden = true; $("#connexion").hidden = false;
@@ -158,11 +168,16 @@
           const catCarte = comp && CARTE.find((x) => x.ancre === comp.parmi);
           if (catCarte) {
             const cat = catCarte.court || catCarte.categorie;
+            // Poissons et plats sont préparés en barquettes de 2 personnes :
+            // formule 6 personnes = 3 barquettes, formule 4 personnes = 2 barquettes
+            const pers = Number((a.nom.match(/(\d+)\s*pers/i) || [])[1]) || 0;
+            const parBarquette = Number(((catCarte.note || "").match(/(\d+)\s*pers/i) || [])[1]) || 0;
+            const fois = pers && parBarquette ? Math.max(1, Math.round(pers / parBarquette)) : 1;
             if (catCarte.avecAccompagnement) {
               const [plat, acc] = reste.split(" + ");
-              ajouter(cat, plat, q); if (acc) ajouter(ACC, acc, q);
+              ajouter(cat, plat, q * fois); if (acc) ajouter(ACC, acc, q * fois);
             } else {
-              reste.split(", ").forEach((x) => { const m = x.match(/^(.*) ×(\d+)$/); ajouter(cat, m ? m[1] : x, (m ? +m[2] : 1) * q); });
+              reste.split(", ").forEach((x) => { const m = x.match(/^(.*) ×(\d+)$/); ajouter(cat, m ? m[1] : x, (m ? +m[2] : 1) * q * fois); });
             }
           } else if (comp) {
             // Choix d'un parfum d'un produit précis (ex. le croquant)
@@ -201,16 +216,18 @@
     return `<li>${ech(nom)} × ${a.q}${a.prix != null ? ` <span style="float:right">${euros(a.prix * a.q)}</span>` : ""}</li>`;
   }
   function afficherCommandes() {
-    const l = duVendredi().slice().sort((a, b) => String(a.recu).localeCompare(String(b.recu)));
+    // Nouvelles commandes en haut (les plus récentes d'abord), commandes terminées tout en bas
+    const fini = (c) => (c.statut === "Terminée" ? 1 : 0);
+    const l = duVendredi().slice().sort((a, b) => fini(a) - fini(b) || String(b.recu).localeCompare(String(a.recu)));
     const tel = (t) => String(t || "").replace(/[^\d+]/g, "");
     const wa = (t) => { const n = tel(t); return n.startsWith("0") ? "33" + n.slice(1) : n.replace("+", ""); };
     $('[data-panneau="commandes"]').innerHTML = `
       <h2>Commandes (${l.length})</h2>
       ${l.length ? `<div class="cmds">${l.map((c) => `
-        <article class="cmd ${c.statut === "Annulée" ? "annulee" : ""}" data-id="${ech(c.id)}">
+        <article class="cmd ${c.statut === "Annulée" ? "annulee" : ""} ${c.statut === "Terminée" ? "terminee" : ""}" data-id="${ech(c.id)}">
           <div class="cmd-haut">
             <h3>${ech(nomComplet(c))}
-              <span class="pastille ${c.statut === "Confirmée" ? "ok" : c.statut === "Annulée" ? "non" : ""}">${ech(c.statut)}</span>
+              <span class="pastille ${c.statut === "Confirmée" ? "ok" : c.statut === "Annulée" ? "non" : c.statut === "Terminée" ? "fini" : ""}">${c.statut === "Terminée" ? "✔ Terminée" : ech(c.statut)}</span>
               <span class="pastille ${c.paye === "Oui" ? "ok" : "non"}">${c.paye === "Oui" ? "Payée" : "Non payée"}</span></h3>
             <span class="montant">${euros(c.total)}${c.complet === "non" ? " *" : ""}</span>
           </div>
@@ -223,8 +240,11 @@
           <ul>${(c.articles || []).map(ligneArticle).join("")}</ul>
           ${c.remarque ? `<p class="remarque"><strong>Remarque :</strong> ${ech(c.remarque)}</p>` : ""}
           <div class="etats">
-            <button type="button" data-champ="statut" data-valeur="${c.statut === "Confirmée" ? "Nouvelle" : "Confirmée"}" aria-pressed="${c.statut === "Confirmée"}">✓ Confirmée</button>
+            ${c.statut === "Terminée" ? "" : `<button type="button" data-champ="statut" data-valeur="${c.statut === "Confirmée" ? "Nouvelle" : "Confirmée"}" aria-pressed="${c.statut === "Confirmée"}">✓ Confirmée</button>`}
             <button type="button" class="paye" data-champ="paye" data-valeur="${c.paye === "Oui" ? "Non" : "Oui"}" aria-pressed="${c.paye === "Oui"}">€ Payée</button>
+            ${c.statut === "Terminée"
+              ? `<button type="button" class="termine" data-champ="statut" data-valeur="Confirmée" aria-pressed="true" title="Remettre la commande en cours">✔ Terminée</button>`
+              : `<button type="button" class="termine" data-champ="statut" data-valeur="Terminée" aria-pressed="false" ${c.statut === "Confirmée" && c.paye === "Oui" ? "" : 'disabled title="Confirme et marque la commande payée d\'abord"'}>✔ Terminée</button>`}
             <button type="button" class="annule" data-champ="statut" data-valeur="${c.statut === "Annulée" ? "Nouvelle" : "Annulée"}" aria-pressed="${c.statut === "Annulée"}">Annulée</button>
             <button type="button" class="supprimer" data-supprimer="${ech(c.id)}">🗑 Supprimer</button>
           </div>
@@ -250,7 +270,7 @@
     const avant = c[champ]; c[champ] = valeur; afficher();
     try {
       const r = await appel("maj", { id, champ, valeur }); if (!r.ok) throw new Error(r.erreur);
-      if (champ === "statut" && valeur === "Confirmée") toast(r.mail ? `✉️ E-mail de confirmation envoyé à ${c.prenom || "au client"}` : "Commande confirmée (pas d'e-mail valide pour ce client)", !r.mail);
+      if (champ === "statut" && valeur === "Confirmée" && r.mail !== undefined) toast(r.mail ? `✉️ E-mail de confirmation envoyé à ${c.prenom || "au client"}` : "Commande confirmée (pas d'e-mail valide pour ce client)", !r.mail);
     }
     catch (err) { c[champ] = avant; afficher(); alert("La modification n'a pas pu être enregistrée. Réessaie."); }
   });
@@ -474,7 +494,7 @@
   let moisTirage = null, lotTirage = TIRAGE.lot, tirageEnCours = false;
   function participantsDu(mois) {
     const parClient = new Map();
-    commandes.filter((c) => moisDe(c) === mois && c.statut === "Confirmée").forEach((c) => {
+    commandes.filter((c) => moisDe(c) === mois && (c.statut === "Confirmée" || c.statut === "Terminée")).forEach((c) => {
       const k = cleClient(c), x = parClient.get(k) || { nom: nomComplet(c), telephone: c.telephone, email: c.email, commandes: 0, total: 0, points: 0 };
       x.commandes++; x.total += c.total; x.points += Math.floor(c.total / TIRAGE.montantParPoint); parClient.set(k, x);
     });

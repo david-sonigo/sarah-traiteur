@@ -52,6 +52,12 @@
     .etats { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
     .etats button { font: inherit; font-size: .82rem; padding: 7px 14px; border-radius: 999px; border: 1px solid #dccdb4; background: transparent; color: var(--brun); cursor: pointer; }
     .etats button[aria-pressed="true"] { background: var(--brun); color: var(--or-clair); border-color: var(--brun); }
+    .etats button.termine { border-color: #2f6b3a; color: #2f6b3a; font-weight: 600; }
+    .etats button.termine:disabled { opacity: .35; cursor: not-allowed; }
+    .etats button.termine[aria-pressed="true"] { background: #2f6b3a; color: #fff; }
+    .cmd.terminee { opacity: .6; background: #f3f1ec; }
+    .cmd.terminee .cmd-haut h3::after { content: ""; }
+    .pastille.fini { background: #2f6b3a; color: #fff; }
     .etats button.paye[aria-pressed="true"] { background: #2f6b3a; border-color: #2f6b3a; color: #fff; }
     .etats button.supprimer { margin-left: auto; border-color: #e3b7ae; color: #8a2e22; }
     .etats button.supprimer:hover { background: #8a2e22; color: #fff; border-color: #8a2e22; }
