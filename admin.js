@@ -210,13 +210,140 @@
         : `<p class="message">Rien à préparer pour cette date.</p>`}`;
     const b = $("#pdf-preparation");
     if (b) b.addEventListener("click", () => {
-      // Impression de la seule page « À préparer », serrée pour tenir sur une feuille A4.
-      // Dans la fenêtre d'impression, choisir « Enregistrer au format PDF ».
-      document.body.classList.add("impression-prep");
-      const fin = () => { document.body.classList.remove("impression-prep"); window.removeEventListener("afterprint", fin); };
-      window.addEventListener("afterprint", fin);
-      setTimeout(() => window.print(), 50);
+      try { telechargerPdfPreparation(titre, l.length, recap); }
+      catch (err) { alert("Le PDF n'a pas pu être créé. Réessaie."); }
     });
+  }
+
+  /* ---------- PDF « À préparer » sur une page A4, fabriqué directement dans le navigateur
+     (marche sur ordinateur, téléphone et l'icône admin de l'écran d'accueil) ---------- */
+  function telechargerPdfPreparation(titre, nbCommandes, recap) {
+    const W = 595, H = 842, M = 34, GAP = 14, COLS = 3, colW = (W - 2 * M - GAP * (COLS - 1)) / COLS;
+    // Texte en encodage Windows-1252 (accents français) pour les polices standard du PDF
+    const cp = { "€": 0x80, "‚": 0x82, "„": 0x84, "…": 0x85, "‘": 0x91, "’": 0x92, "“": 0x93, "”": 0x94, "–": 0x96, "—": 0x97, "Œ": 0x8C, "œ": 0x9C, "Ÿ": 0x9F };
+    const hex = (s) => "<" + [...String(s)].map((c) => { let k = cp[c] !== undefined ? cp[c] : c.charCodeAt(0); if (k > 255) k = 63; return k.toString(16).padStart(2, "0"); }).join("") + ">";
+    const largeur = (s, taille) => String(s).length * taille * 0.5; // estimation suffisante pour couper les lignes
+    const couper = (s, taille, max) => {
+      const mots = String(s).split(" "), lignes = []; let l = "";
+      mots.forEach((m) => { const essai = l ? l + " " + m : m; if (largeur(essai, taille) > max && l) { lignes.push(l); l = m; } else l = essai; });
+      if (l) lignes.push(l); return lignes;
+    };
+    const blocs = recap.map(([cat, m]) => [cat, [...m.entries()].sort((a, c) => c[1] - a[1])]);
+    let ops;
+    // On essaie une taille de texte, et on réduit jusqu'à ce que tout tienne sur la page
+    for (let z = 10; z >= 5; z -= 0.5) {
+      ops = []; let col = 0, y = H - M - 46, ok = true;
+      const x0 = () => M + col * (colW + GAP);
+      const place = (h) => { if (y - h < M) { col++; y = H - M - 46; if (col >= COLS) ok = false; } };
+      blocs.forEach(([cat, items]) => {
+        if (!ok) return;
+        const hauteur = z * 1.6 + items.reduce((a, [nom]) => a + couper(nom, z, colW - 26).length * z * 1.3, 0) + 8;
+        place(Math.min(hauteur, z * 6));
+        if (!ok) return;
+        ops.push(`BT /F2 ${z + 1.5} Tf 0.29 0.17 0.11 rg ${x0().toFixed(1)} ${(y - z - 1).toFixed(1)} Td ${hex(cat)} Tj ET`);
+        y -= z * 1.6 + 2;
+        ops.push(`0.8 0.72 0.55 RG 0.6 w ${x0().toFixed(1)} ${y.toFixed(1)} m ${(x0() + colW).toFixed(1)} ${y.toFixed(1)} l S`);
+        y -= 3;
+        items.forEach(([nom, n]) => {
+          const lignes = couper(nom, z, colW - 26);
+          place(lignes.length * z * 1.3); if (!ok) return;
+          lignes.forEach((ligne, i) => {
+            ops.push(`BT /F1 ${z} Tf 0.1 0.1 0.1 rg ${x0().toFixed(1)} ${(y - z).toFixed(1)} Td ${hex(ligne)} Tj ET`);
+            if (i === 0) ops.push(`BT /F2 ${z + 0.5} Tf 0 0 0 rg ${(x0() + colW - largeur(n, z + 0.5) - 2).toFixed(1)} ${(y - z).toFixed(1)} Td ${hex(n)} Tj ET`);
+            y -= z * 1.3;
+          });
+        });
+        y -= 8;
+      });
+      if (ok) break;
+    }
+    const entete = [`BT /F2 17 Tf 0.29 0.17 0.11 rg ${M} ${H - M - 16} Td ${hex("À préparer · " + titre)} Tj ET`,
+      `BT /F1 9 Tf 0.4 0.33 0.27 rg ${M} ${H - M - 32} Td ${hex(`${nbCommandes} commande${nbCommandes > 1 ? "s" : ""} (hors annulées) · Sarah Traiteur · imprimé le ${new Date().toLocaleDateString("fr-FR")}`)} Tj ET`];
+    enregistrerPdf(entete.concat(ops), `preparation-${String(titre)}`, "À préparer");
+  }
+
+  /* ---------- Outils PDF partagés (aucune bibliothèque externe) ---------- */
+  const PDF_CP = { "€": 0x80, "‚": 0x82, "„": 0x84, "…": 0x85, "‘": 0x91, "’": 0x92, "“": 0x93, "”": 0x94, "–": 0x96, "—": 0x97, "Œ": 0x8C, "œ": 0x9C, "Ÿ": 0x9F };
+  const pdfTexte = (s) => "<" + [...String(s == null ? "" : s).replace(/\u202f|\u00a0/g, " ")].map((c) => { let k = PDF_CP[c] !== undefined ? PDF_CP[c] : c.charCodeAt(0); if (k > 255) k = 63; return k.toString(16).padStart(2, "0"); }).join("") + ">";
+  const pdfLargeur = (s, taille) => String(s).length * taille * 0.5;
+  const pdfCouper = (s, taille, max) => {
+    const mots = String(s).split(" "), lignes = []; let l = "";
+    mots.forEach((m) => { const essai = l ? l + " " + m : m; if (pdfLargeur(essai, taille) > max && l) { lignes.push(l); l = m; } else l = essai; });
+    if (l) lignes.push(l); return lignes;
+  };
+  function enregistrerPdf(ops, nomBase, titrePartage) {
+    const W = 595, H = 842;
+    const contenu = ops.join("\n");
+    const objets = [
+      "<< /Type /Catalog /Pages 2 0 R >>",
+      "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${W} ${H}] /Resources << /Font << /F1 4 0 R /F2 5 0 R >> >> /Contents 6 0 R >>`,
+      "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
+      "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>",
+      `<< /Length ${contenu.length} >>\nstream\n${contenu}\nendstream`,
+    ];
+    let pdf = "%PDF-1.4\n"; const pos = [];
+    objets.forEach((o, i) => { pos.push(pdf.length); pdf += `${i + 1} 0 obj\n${o}\nendobj\n`; });
+    const xref = pdf.length;
+    pdf += `xref\n0 ${objets.length + 1}\n0000000000 65535 f \n` + pos.map((p) => String(p).padStart(10, "0") + " 00000 n \n").join("") +
+      `trailer\n<< /Size ${objets.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`;
+    const blob = new Blob([pdf], { type: "application/pdf" });
+    const nom = String(nomBase).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") + ".pdf";
+    const fichier = typeof File !== "undefined" ? new File([blob], nom, { type: "application/pdf" }) : null;
+    // Sur téléphone : menu « Partager » (Enregistrer, Imprimer, WhatsApp…). Sur ordinateur : téléchargement.
+    if (fichier && navigator.canShare && navigator.canShare({ files: [fichier] }) && /iPhone|iPad|Android/i.test(navigator.userAgent)) {
+      navigator.share({ files: [fichier], title: titrePartage }).catch(() => {});
+      return;
+    }
+    const url = URL.createObjectURL(blob), a = document.createElement("a");
+    a.href = url; a.download = nom; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  }
+
+  /* ---------- Bon de commande en PDF (une commande) ---------- */
+  function pdfCommande(c) {
+    const W = 595, H = 842, M = 48, ops = []; let y = H - M;
+    const texte = (s, x, taille, gras, couleur) => ops.push(`BT /${gras ? "F2" : "F1"} ${taille} Tf ${couleur || "0.12 0.12 0.12"} rg ${x.toFixed(1)} ${y.toFixed(1)} Td ${pdfTexte(s)} Tj ET`);
+    const droite = (s, taille, gras) => texte(s, W - M - pdfLargeur(s, taille) - 2, taille, gras);
+    const trait = (couleur) => { ops.push(`${couleur || "0.8 0.72 0.55"} RG 0.7 w ${M} ${y.toFixed(1)} m ${W - M} ${y.toFixed(1)} l S`); };
+    const eur = (n) => euros(n).replace(/\u202f|\u00a0/g, " ");
+    // En-tête
+    ops.push(`0.18 0.10 0.06 rg ${M - 14} ${H - M - 52} ${W - 2 * M + 28} 66 re f`);
+    y = H - M - 14; texte("Sarah Traiteur", M, 22, true, "0.91 0.81 0.54");
+    y -= 20; texte("by L'Italiano · Casher Lameadrine · Viande Rav Katz · " + INFOS.telephoneAffiche, M, 9, false, "0.95 0.9 0.78");
+    y -= 44; texte("Bon de commande n° " + c.id, M, 16, true, "0.29 0.17 0.11");
+    droite("Reçue le " + String(c.recu).slice(0, 10).split("-").reverse().join("/") + " à " + String(c.recu).slice(11, 16), 9);
+    y -= 12; trait();
+    // Client
+    const infos = [
+      ["Client", nomComplet(c)], ["Téléphone", c.telephone], ["E-mail", c.email],
+      [c.mode === "Livraison" ? "Livraison" : "Retrait", c.mode === "Livraison" ? `${c.adresse}, ${c.ville}` : INFOS.adresseRetrait],
+      ["Date", c.vendredi], ["Paiement", `${c.paiement} · ${c.paye === "Oui" ? "payée" : "non payée"}`], ["Statut", c.statut],
+    ];
+    y -= 22;
+    infos.forEach(([k, v]) => { if (!v) return; texte(k, M, 10, true, "0.4 0.33 0.27"); pdfCouper(v, 10.5, W - 2 * M - 110).forEach((l, i) => { texte(l, M + 100, 10.5, i === 0); y -= 14; }); y -= 2; });
+    // Articles
+    y -= 10; texte("Détail de la commande", M, 13, true, "0.29 0.17 0.11"); y -= 8; trait(); y -= 18;
+    (c.articles || []).forEach((a) => {
+      const nom = a.t === "remise" ? a.nom : a.t === "formule" ? `${a.nom}` :
+        (a.accomp ? `${a.nom} + ${a.accomp}` : a.choix ? `${a.nom} (${String(a.choix).toLowerCase()})` : a.nom)
+        + (a.date ? ` — le ${new Date(a.date + "T12:00:00").toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" })}` : "");
+      const q = a.t === "remise" ? "" : `${a.q || 1} ×`;
+      const prix = a.prix == null ? "" : eur(a.t === "remise" ? a.prix : a.prix * (a.q || 1));
+      texte(q, M, 11, true);
+      pdfCouper(nom, 11, W - 2 * M - 120).forEach((l, i) => { texte(l, M + 34, 11, false); if (i === 0 && prix) droite(prix, 11, false); y -= 15; });
+      (a.details || []).forEach((d) => pdfCouper("– " + d, 9.5, W - 2 * M - 60).forEach((l) => { texte(l, M + 48, 9.5, false, "0.4 0.33 0.27"); y -= 12.5; }));
+      ops.push(`0.92 0.88 0.8 RG 0.4 w ${M} ${(y + 9).toFixed(1)} m ${W - M} ${(y + 9).toFixed(1)} l S`);
+      y -= 6;
+    });
+    y -= 10;
+    if (c.complet !== "non") { texte("Total", M, 14, true); droite(eur(c.total), 14, true); y -= 22; }
+    if (c.remarque) {
+      y -= 6; texte("Remarque", M, 11, true, "0.29 0.17 0.11"); y -= 15;
+      pdfCouper(c.remarque, 10.5, W - 2 * M).forEach((l) => { texte(l, M, 10.5, false); y -= 14; });
+    }
+    y = M; texte("Merci pour votre commande ! · sarahtraiteur.fr", M, 9, false, "0.5 0.45 0.4");
+    enregistrerPdf(ops, `commande-${c.id}-${nomComplet(c)}`, "Commande " + c.id);
   }
 
   /* ---------- Commandes une par une ---------- */
@@ -258,12 +385,19 @@
               ? `<button type="button" class="termine" data-champ="statut" data-valeur="Confirmée" aria-pressed="true" title="Remettre la commande en cours">✔ Terminée</button>`
               : `<button type="button" class="termine" data-champ="statut" data-valeur="Terminée" aria-pressed="false" ${c.statut === "Confirmée" && c.paye === "Oui" ? "" : 'disabled title="Confirme et marque la commande payée d\'abord"'}>✔ Terminée</button>`}
             <button type="button" class="annule" data-champ="statut" data-valeur="${c.statut === "Annulée" ? "Nouvelle" : "Annulée"}" aria-pressed="${c.statut === "Annulée"}">Annulée</button>
+            <button type="button" class="pdf" data-pdf="${ech(c.id)}">📄 PDF</button>
             <button type="button" class="supprimer" data-supprimer="${ech(c.id)}">🗑 Supprimer</button>
           </div>
         </article>`).join("")}</div>` : `<p class="message">Aucune commande pour cette date.</p>`}
       <p class="petit-texte" style="margin-top:12px">« Nouvelle » = enregistrée sur le site : vérifie que tu as bien reçu le message WhatsApp, puis clique sur « Confirmée ».</p>`;
   }
   $('[data-panneau="commandes"]').addEventListener("click", async (e) => {
+    const bp = e.target.closest("[data-pdf]");
+    if (bp) {
+      const c = commandes.find((x) => x.id === bp.dataset.pdf);
+      if (c) { try { pdfCommande(c); } catch (err) { alert("Le PDF n'a pas pu être créé. Réessaie."); } }
+      return;
+    }
     const sup = e.target.closest("[data-supprimer]");
     if (sup) {
       const id = sup.dataset.supprimer, c = commandes.find((x) => x.id === id); if (!c) return;
