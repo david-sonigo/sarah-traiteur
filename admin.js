@@ -379,12 +379,12 @@
           <ul>${(c.articles || []).map(ligneArticle).join("")}</ul>
           ${c.remarque ? `<p class="remarque"><strong>Remarque :</strong> ${ech(c.remarque)}</p>` : ""}
           <div class="etats">
-            ${c.statut === "Terminée" ? "" : `<button type="button" data-champ="statut" data-valeur="${c.statut === "Confirmée" ? "Nouvelle" : "Confirmée"}" aria-pressed="${c.statut === "Confirmée"}">✓ Confirmée</button>`}
-            <button type="button" class="paye" data-champ="paye" data-valeur="${c.paye === "Oui" ? "Non" : "Oui"}" aria-pressed="${c.paye === "Oui"}">€ Payée</button>
             ${c.statut === "Terminée"
-              ? `<button type="button" class="termine" data-champ="statut" data-valeur="Confirmée" aria-pressed="true" title="Remettre la commande en cours">✔ Terminée</button>`
-              : `<button type="button" class="termine" data-champ="statut" data-valeur="Terminée" aria-pressed="false" ${c.statut === "Confirmée" && c.paye === "Oui" ? "" : 'disabled title="Confirme et marque la commande payée d\'abord"'}>✔ Terminée</button>`}
-            <button type="button" class="annule" data-champ="statut" data-valeur="${c.statut === "Annulée" ? "Nouvelle" : "Annulée"}" aria-pressed="${c.statut === "Annulée"}">Annulée</button>
+              ? `<span class="verrou">🔒 Commande terminée : confirmée et payée, plus modifiable.</span>`
+              : `<button type="button" data-champ="statut" data-valeur="${c.statut === "Confirmée" ? "Nouvelle" : "Confirmée"}" aria-pressed="${c.statut === "Confirmée"}">✓ Confirmée</button>
+            <button type="button" class="paye" data-champ="paye" data-valeur="${c.paye === "Oui" ? "Non" : "Oui"}" aria-pressed="${c.paye === "Oui"}">€ Payée</button>
+            <button type="button" class="termine" data-champ="statut" data-valeur="Terminée" aria-pressed="false" ${c.statut === "Confirmée" && c.paye === "Oui" ? "" : 'disabled title="Confirme et marque la commande payée d\'abord"'}>✔ Terminée</button>
+            <button type="button" class="annule" data-champ="statut" data-valeur="${c.statut === "Annulée" ? "Nouvelle" : "Annulée"}" aria-pressed="${c.statut === "Annulée"}">Annulée</button>`}
             <button type="button" class="pdf" data-pdf="${ech(c.id)}">📄 PDF</button>
             <button type="button" class="supprimer" data-supprimer="${ech(c.id)}">🗑 Supprimer</button>
           </div>
@@ -413,6 +413,7 @@
     const b = e.target.closest("[data-champ]"); if (!b) return;
     const id = b.closest("[data-id]").dataset.id, { champ, valeur } = b.dataset;
     const c = commandes.find((x) => x.id === id); if (!c) return;
+    if (c.statut === "Terminée") return; // commande terminée : verrouillée
     const avant = c[champ]; c[champ] = valeur; afficher();
     try {
       const r = await appel("maj", { id, champ, valeur }); if (!r.ok) throw new Error(r.erreur);
