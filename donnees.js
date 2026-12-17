@@ -169,6 +169,10 @@ const CARTE = [
    Laisser [] pour afficher les visuels par défaut. Ex : ["images/slide1.jpg", "images/slide2.jpg"] */
 const DIAPORAMA = ["images/accueil.jpg"];
 
+/* Desserts proposés juste après « Ajouter la formule au panier » (en supplément, prix de la carte).
+   Mettre [] pour ne plus rien proposer. */
+const SUGGESTIONS_FORMULE = ["d1", "d2", "x2", "x5"];
+
 /* =========================================================
    NOS FORMULES (prix fixe, tout en bas de la carte)
    - texte  : ce qui est affiché dans la liste de la formule
@@ -178,6 +182,33 @@ const DIAPORAMA = ["images/accueil.jpg"];
    - inclus : élément compris d'office, sans choix
    ========================================================= */
 const FORMULES = [
+  /* ----- Promotion spéciale fin d'année -----
+     promo: true → affichée tout en haut de la carte + bouton sur l'accueil.
+     Pour arrêter la promo : supprimer ces deux formules (ou passer promo à false). */
+  {
+    id: "fp2", promo: true, nom: "Formule fin d'année 2 personnes", prix: 55,
+    photo: "promo-2-personnes.jpg",
+    accroche: "Idéal pour deux convives",
+    composition: [
+      { texte: "6 salades au choix", label: "Salades", parmi: "salades", nombre: 6 },
+      { texte: "1 plat pour 2 au choix (+ accompagnement)", label: "Plat", parmi: "plats", nombre: 1 },
+      { texte: "2 hallot", inclus: "2 hallot" },
+    ],
+  },
+  {
+    id: "fp4", promo: true, nom: "Formule fin d'année 4 personnes", prix: 100,
+    photo: "promo-4-personnes.jpg",
+    accroche: "Pour partager en famille ou entre amis",
+    composition: [
+      { texte: "6 grandes salades au choix", label: "Grandes salades", parmi: "salades", nombre: 6 },
+      { texte: "1 plat pour 4 ou 2 plats pour 2 au choix (+ accompagnement)", label: "Plat", parmi: "plats",
+        formats: [
+          { nom: "1 plat pour 4 personnes", nombre: 1 },
+          { nom: "2 plats différents pour 2 personnes", nombre: 2 },
+        ] },
+      { texte: "2 grandes hallot", inclus: "2 grandes hallot" },
+    ],
+  },
   {
     id: "fo4", nom: "Formule 4 personnes", prix: 155,
     composition: [

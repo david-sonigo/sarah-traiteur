@@ -2,6 +2,12 @@
    Les textes, plats et prix se changent dans donnees.js */
 
 function demarrerSite() {
+  /* Bouton « Promotion fin d'année » de l'accueil : caché s'il n'y a plus de formule promo */
+  (function () {
+    const b = document.getElementById("bouton-promo");
+    if (b && !(typeof FORMULES !== "undefined" && FORMULES.some((f) => f.promo))) b.remove();
+  })();
+
   const euros = (n) => n.toLocaleString("fr-FR", { style: "currency", currency: "EUR" });
   const echapper = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const tousLesPlats = CARTE.flatMap((c) => c.plats.map((p) => ({
@@ -365,7 +371,8 @@ function demarrerSite() {
     const photoDe = (p) => p.photo || `images/plats/${slug(p.nom)}.jpg`;
 
     document.getElementById("menu-categories").innerHTML =
-      (LES_FORMULES.length ? `<a href="#formules" data-ancre="formules" class="lien-formules">Formules</a>` : "") +
+      (LES_FORMULES.some((f) => f.promo) ? `<a href="#promo" data-ancre="promo" class="lien-promo">Promo fin d'année</a>` : "") +
+      (LES_FORMULES.some((f) => !f.promo) ? `<a href="#formules" data-ancre="formules" class="lien-formules">Formules</a>` : "") +
       CARTE.map((cat) => `<a href="#${cat.ancre}" data-ancre="${cat.ancre}">${echapper(cat.court || cat.categorie)}</a>`).join("");
     document.getElementById("menu-categories").addEventListener("click", (e) => {
       const a = e.target.closest("[data-ancre]");
@@ -414,7 +421,7 @@ function demarrerSite() {
 
     /* ---------- Nos formules ---------- */
     const etatF = {};          // choix en cours, par formule (non enregistré tant que pas ajouté)
-    const nouvelEtat = () => ({ sel: {}, acc: {}, cpt: {} });
+    const nouvelEtat = () => ({ sel: {}, acc: {}, cpt: {}, fmt: {} });
     function optionsDe(parmi) {
       const cat = CARTE.find((c) => c.ancre === parmi);
       if (cat) return { liste: cat.plats.map((p) => ({ val: p.id, nom: p.nom })), accomp: !!cat.avecAccompagnement };
@@ -426,6 +433,28 @@ function demarrerSite() {
       return f.composition.map((c, k) => {
         if (c.inclus) return `<div class="f-bloc f-inclus"><span class="f-label">Inclus</span><span>${echapper(c.inclus)}</span></div>`;
         const o = optionsDe(c.parmi);
+        if (c.formats) {
+          const fi = st.fmt[k];
+          const choixPlat = (j) => {
+            const cle = k + "_" + j, v = st.sel[cle] || "";
+            return `<div class="f-choix-plat">
+              <select id="f-${f.id}-${k}-${j}" data-f="${f.id}" data-k="${k}" data-j="${j}" class="${v ? "" : "a-choisir"}" aria-label="${echapper(c.label)} ${j + 1}">
+                <option value="">${c.formats[fi].nombre > 1 ? `Choisir le plat ${j + 1}…` : "Choisir le plat…"}</option>
+                ${o.liste.map((x) => `<option value="${echapper(x.val)}" ${x.val === v ? "selected" : ""}>${echapper(x.nom)}</option>`).join("")}
+              </select>
+              ${o.accomp && v ? `<select id="f-${f.id}-${k}-${j}-acc" data-f="${f.id}" data-k="${k}" data-j="${j}" data-acc="1" class="${st.acc[cle] ? "" : "a-choisir"}" aria-label="Accompagnement">
+                <option value="">Choisir l'accompagnement…</option>
+                ${ACCOMPAGNEMENTS_AU_CHOIX.map((a) => `<option ${a === st.acc[cle] ? "selected" : ""}>${echapper(a)}</option>`).join("")}
+              </select>` : ""}
+            </div>`;
+          };
+          return `<div class="f-bloc">
+            <span class="f-label">${echapper(c.label)}</span>
+            <div class="f-formats">${c.formats.map((fm, i) => `
+              <label class="f-format ${fi === i ? "choisi" : ""}"><input type="radio" name="fmt-${f.id}-${k}" id="f-${f.id}-${k}-fmt${i}" data-f="${f.id}" data-k="${k}" data-fmt="${i}" ${fi === i ? "checked" : ""}> ${echapper(fm.nom)}</label>`).join("")}</div>
+            ${fi == null ? "" : Array.from({ length: c.formats[fi].nombre }, (_, j) => choixPlat(j)).join("")}
+          </div>`;
+        }
         if (c.nombre === 1) {
           const v = st.sel[k] || "";
           return `<div class="f-bloc">
@@ -460,28 +489,121 @@ function demarrerSite() {
         <div><strong>${echapper(f.nom)}</strong><span>${x.details.map(echapper).join(" · ")}</span></div>
         <button type="button" class="lien-retirer" data-f-retirer="${i}">Retirer</button>
       </div>`).join("");
-    function rendreFormules() {
-      if (!LES_FORMULES.length) return;
-      let sec = document.getElementById("formules");
-      if (!sec) { sec = document.createElement("div"); sec.className = "categorie"; sec.id = "formules"; zone.appendChild(sec); }
-      sec.innerHTML = `
-        <h2>Nos formules</h2>
-        <p class="note">Un repas complet à prix fixe : composez-le en quelques choix.</p>
-        <div class="formules">${LES_FORMULES.map((f) => `
-          <article class="formule" id="carte-${f.id}">
+    const carteFormuleHtml = (f) => `
+          <article class="formule${f.promo ? " formule-promo" : ""}" id="carte-${f.id}">
+            ${f.photo ? `<div class="formule-photo"><img src="${encodeURI(f.photo)}" alt="${echapper(f.nom)}" loading="lazy"><span class="formule-ruban">Offre fin d'année</span></div>` : ""}
             <div class="formule-tete"><h3>${echapper(f.nom)}</h3><span class="formule-prix">${euros(f.prix)}</span></div>
+            ${f.accroche ? `<p class="formule-accroche">${echapper(f.accroche)}</p>` : ""}
             <ul class="formule-contenu">${f.composition.map((c) => `<li>${echapper(c.texte)}</li>`).join("")}</ul>
             <button type="button" class="bouton" data-f-ouvrir="${f.id}">${etatF[f.id] ? "Fermer" : "Composer cette formule"}</button>
             ${etatF[f.id] ? `<div class="composer">${composerHtml(f)}
               <button type="button" class="bouton" data-f-ajouter="${f.id}">Ajouter la formule au panier</button>
               <p class="erreur" id="ferr-${f.id}" role="alert"></p></div>` : ""}
             <div class="f-panier">${dansPanierHtml(f)}</div>
-          </article>`).join("")}</div>`;
+          </article>`;
+    function rendreFormules() {
+      if (!LES_FORMULES.length) return;
+      const normales = LES_FORMULES.filter((f) => !f.promo), promos = LES_FORMULES.filter((f) => f.promo);
+      if (promos.length) {
+        let sp = document.getElementById("promo");
+        if (!sp) { sp = document.createElement("div"); sp.className = "categorie section-promo"; sp.id = "promo"; zone.insertBefore(sp, zone.firstChild); }
+        sp.innerHTML = `
+          <div class="promo-entete">
+            <span class="promo-badge">Promotion spéciale</span>
+            <h2>Nos formules de fin d'année</h2>
+            <p class="note">Le goût du partage, l'authenticité en plus. Composez votre formule en quelques choix.</p>
+          </div>
+          <div class="formules">${promos.map(carteFormuleHtml).join("")}</div>`;
+      }
+      if (!normales.length) return;
+      let sec = document.getElementById("formules");
+      if (!sec) { sec = document.createElement("div"); sec.className = "categorie"; sec.id = "formules"; zone.appendChild(sec); }
+      sec.innerHTML = `
+        <h2>Nos formules</h2>
+        <p class="note">Un repas complet à prix fixe : composez-le en quelques choix.</p>
+        <div class="formules">${normales.map(carteFormuleHtml).join("")}</div>`;
     }
     rendreFormules();
+    if (location.hash === "#promo" && document.getElementById("promo")) {
+      setTimeout(() => document.getElementById("promo").scrollIntoView({ block: "start" }), 80);
+    }
     function rendreUneFormule(id, focusSel) {
       rendreFormules();
       if (focusSel) { const el = zone.querySelector(focusSel); if (el) el.focus({ preventScroll: true }); }
+    }
+
+    /* ---------- Desserts proposés avant de valider une formule ---------- */
+    function proposerDesserts(f, valider) {
+      const ids = (typeof SUGGESTIONS_FORMULE !== "undefined" ? SUGGESTIONS_FORMULE : []).filter((id) => trouverPlat(id) && trouverPlat(id).prix != null);
+      if (!ids.length) { valider(); return; }
+      const choix = {};                       // clé "id" ou "id|parfum" → quantité
+      const lignes = ids.flatMap((id) => {
+        const p = trouverPlat(id);
+        return p.choix ? p.choix.liste.map((v) => ({ cle: id + "|" + v, p, nom: `${p.nom} ${v.toLowerCase()}` })) : [{ cle: id, p, nom: p.nom }];
+      });
+      const fond = document.createElement("div");
+      fond.className = "modale-fond";
+      fond.innerHTML = `
+        <div class="modale" role="dialog" aria-modal="true" aria-labelledby="modale-titre">
+          <button type="button" class="modale-fermer" data-m-fermer aria-label="Fermer">×</button>
+          <span class="promo-badge">Pour finir en douceur</span>
+          <h2 id="modale-titre">Un dessert avec votre formule ?</h2>
+          <p class="note">Ajoutez une douceur à votre commande (en supplément).</p>
+          <div class="modale-grille">${ids.map((id) => {
+            const p = trouverPlat(id);
+            const compteurs = lignes.filter((l) => l.p.id === id).map((l) => `
+              <div class="modale-ligne">${p.choix ? `<span>${echapper(l.nom.slice(p.nom.length + 1))}</span>` : ""}
+                <div class="compteur mini">
+                  <button type="button" data-m-moins="${echapper(l.cle)}" aria-label="Retirer ${echapper(l.nom)}">−</button>
+                  <output data-m-q="${echapper(l.cle)}">0</output>
+                  <button type="button" data-m-plus="${echapper(l.cle)}" aria-label="Ajouter ${echapper(l.nom)}">+</button>
+                </div></div>`).join("");
+            return `<article class="modale-dessert">
+              <div class="modale-photo"><img src="${encodeURI(photoDe(p))}" alt="" onerror="this.remove()"></div>
+              <div class="modale-info"><h3>${echapper(p.nom)}</h3>
+                <p>${p.unite ? `${echapper(p.unite)} · ` : ""}<strong>+ ${euros(p.prix)}</strong></p>
+                ${compteurs}</div>
+            </article>`;
+          }).join("")}</div>
+          <div class="modale-total" data-m-total></div>
+          <div class="modale-actions">
+            <button type="button" class="bouton" data-m-valider>Ajouter la formule</button>
+            <button type="button" class="lien-retirer" data-m-sans>Non merci, juste la formule</button>
+          </div>
+        </div>`;
+      document.body.appendChild(fond);
+      document.body.style.overflow = "hidden";
+      const maj = () => {
+        const n = Object.values(choix).reduce((a, b) => a + b, 0);
+        const extra = Object.entries(choix).reduce((a, [cle, q]) => a + trouverPlat(cle.split("|")[0]).prix * q, 0);
+        fond.querySelectorAll("[data-m-q]").forEach((o) => (o.textContent = choix[o.dataset.mQ] || 0));
+        fond.querySelector("[data-m-total]").innerHTML = `${echapper(f.nom)} : ${euros(f.prix)}${n ? ` + desserts : ${euros(extra)} = <strong>${euros(f.prix + extra)}</strong>` : ""}`;
+        fond.querySelector("[data-m-valider]").textContent = n ? `Ajouter la formule + ${n} dessert${n > 1 ? "s" : ""}` : "Ajouter la formule sans dessert";
+      };
+      const fermer = () => { fond.remove(); document.body.style.overflow = ""; };
+      fond.addEventListener("click", (e) => {
+        const plus = e.target.closest("[data-m-plus]"), moins = e.target.closest("[data-m-moins]");
+        if (plus) { choix[plus.dataset.mPlus] = (choix[plus.dataset.mPlus] || 0) + 1; maj(); return; }
+        if (moins) { const c = moins.dataset.mMoins; if (choix[c]) { choix[c]--; if (!choix[c]) delete choix[c]; } maj(); return; }
+        if (e.target === fond || e.target.closest("[data-m-fermer]")) { fermer(); return; }
+        if (e.target.closest("[data-m-sans]")) { fermer(); valider(); return; }
+        if (e.target.closest("[data-m-valider]")) {
+          Object.entries(choix).forEach(([cle, q]) => {
+            const [id, parfum] = cle.split("|"), p = trouverPlat(id);
+            if (parfum != null) {
+              selections[id] = (selections[id] || []).concat(Array(q).fill(parfum));
+              if (document.getElementById("qs-" + id)) majCarteChoix(p);
+            } else {
+              changer(id, q);
+              const o = zone.querySelector(`[data-q="${CSS.escape(id)}"]`); if (o) o.textContent = panier[id] || 0;
+            }
+          });
+          fermer(); valider();
+        }
+      });
+      fond.addEventListener("keydown", (e) => { if (e.key === "Escape") fermer(); });
+      maj();
+      fond.querySelector("[data-m-plus]").focus({ preventScroll: true });
     }
 
     zone.addEventListener("click", (e) => {
@@ -503,6 +625,19 @@ function demarrerSite() {
         f.composition.forEach((c, k) => {
           if (c.inclus) { inclus.push(c.inclus); return; }
           const o = optionsDe(c.parmi), nomDe = (v) => (o.liste.find((x) => x.val === v) || {}).nom;
+          if (c.formats) {
+            const fi = st.fmt[k];
+            if (fi == null) { manque.push("le format du plat (1 plat pour 4 ou 2 plats pour 2)"); return; }
+            const lignes = [];
+            for (let j = 0; j < c.formats[fi].nombre; j++) {
+              const cle = k + "_" + j;
+              if (!st.sel[cle]) { manque.push(c.formats[fi].nombre > 1 ? `le plat ${j + 1}` : "le plat"); return; }
+              if (o.accomp && !st.acc[cle]) { manque.push(c.formats[fi].nombre > 1 ? `l'accompagnement du plat ${j + 1}` : "l'accompagnement du plat"); return; }
+              lignes.push(`${c.label} : ${nomDe(st.sel[cle])}${o.accomp ? ` + ${st.acc[cle]}` : ""}`);
+            }
+            details.push(`Format plat : ${c.formats[fi].nom}`, ...lignes);
+            return;
+          }
           if (c.nombre === 1) {
             if (!st.sel[k]) { manque.push(c.label.toLowerCase()); return; }
             if (o.accomp && !st.acc[k]) { manque.push("l'accompagnement du plat"); return; }
@@ -515,10 +650,13 @@ function demarrerSite() {
         });
         if (manque.length) { document.getElementById("ferr-" + f.id).textContent = "Il reste à choisir : " + manque.join(", ") + "."; return; }
         if (inclus.length) details.push("Inclus : " + inclus.join(", "));
-        formules.push({ id: f.id, details });
-        delete etatF[f.id];
-        sauver(); rendreUneFormule(f.id);
-        document.getElementById("carte-" + f.id).scrollIntoView({ behavior: "smooth", block: "nearest" });
+        const valider = () => {
+          formules.push({ id: f.id, details });
+          delete etatF[f.id];
+          sauver(); rendreUneFormule(f.id);
+          document.getElementById("carte-" + f.id).scrollIntoView({ behavior: "smooth", block: "nearest" });
+        };
+        proposerDesserts(f, valider);
         return;
       }
       const retirer = e.target.closest("[data-f-retirer]");
@@ -528,8 +666,15 @@ function demarrerSite() {
       const s = e.target.closest("[data-f]");
       if (!s) return;
       const st = etatF[s.dataset.f], k = +s.dataset.k;
-      if (s.dataset.acc) st.acc[k] = s.value;
-      else { st.sel[k] = s.value; if (!s.value) delete st.acc[k]; }
+      if (s.dataset.fmt != null) {
+        st.fmt[k] = +s.dataset.fmt;
+        Object.keys(st.sel).forEach((x) => { if (x.startsWith(k + "_")) { delete st.sel[x]; delete st.acc[x]; } });
+        rendreUneFormule(s.dataset.f, "#" + CSS.escape(s.id));
+        return;
+      }
+      const cle = s.dataset.j != null ? k + "_" + s.dataset.j : k;
+      if (s.dataset.acc) st.acc[cle] = s.value;
+      else { st.sel[cle] = s.value; if (!s.value) delete st.acc[cle]; }
       rendreUneFormule(s.dataset.f, "#" + CSS.escape(s.id));
     });
 

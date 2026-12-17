@@ -153,9 +153,13 @@
       if (a.t === "formule") {
         ajouter(FORM, a.nom, q);
         const formule = (typeof FORMULES !== "undefined" ? FORMULES : []).find((f) => f.nom === a.nom);
+        // Nombre de lignes par rubrique (ex. 2 plats pour 2 personnes dans une formule 4 personnes)
+        const nbLignes = {};
+        (a.details || []).forEach((d) => { const k = d.indexOf(" : "); if (k >= 0) nbLignes[d.slice(0, k)] = (nbLignes[d.slice(0, k)] || 0) + 1; });
         (a.details || []).forEach((d) => {
           const k = d.indexOf(" : "); if (k < 0) return;
           const label = d.slice(0, k), reste = d.slice(k + 3);
+          if (label === "Format plat") return;
           if (label === "Inclus") {
             reste.split(", ").forEach((x) => {
               const m = x.match(/^(\d+)\s+(.+)$/), n = m ? +m[1] : 1, nom = m ? m[2] : x;
@@ -172,12 +176,13 @@
             // formule 6 personnes = 3 barquettes, formule 4 personnes = 2 barquettes
             const pers = Number((a.nom.match(/(\d+)\s*pers/i) || [])[1]) || 0;
             const parBarquette = Number(((catCarte.note || "").match(/(\d+)\s*pers/i) || [])[1]) || 0;
-            const fois = pers && parBarquette ? Math.max(1, Math.round(pers / parBarquette)) : 1;
+            const fois = pers && parBarquette ? Math.max(1, Math.round(pers / parBarquette / (nbLignes[label] || 1))) : 1;
+            const taille = /^grande/i.test(label) ? " (grande)" : "";
             if (catCarte.avecAccompagnement) {
               const [plat, acc] = reste.split(" + ");
-              ajouter(cat, plat, q * fois); if (acc) ajouter(ACC, acc, q * fois);
+              ajouter(cat, plat + taille, q * fois); if (acc) ajouter(ACC, acc, q * fois);
             } else {
-              reste.split(", ").forEach((x) => { const m = x.match(/^(.*) ×(\d+)$/); ajouter(cat, m ? m[1] : x, (m ? +m[2] : 1) * q * fois); });
+              reste.split(", ").forEach((x) => { const m = x.match(/^(.*) ×(\d+)$/); ajouter(cat, (m ? m[1] : x) + taille, (m ? +m[2] : 1) * q * fois); });
             }
           } else if (comp) {
             // Choix d'un parfum d'un produit précis (ex. le croquant)
