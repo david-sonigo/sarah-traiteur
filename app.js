@@ -2,7 +2,7 @@
    Les textes, plats et prix se changent dans donnees.js */
 
 function demarrerSite() {
-  /* Bouton « Promotion fin d'année » de l'accueil : caché s'il n'y a plus de formule promo */
+  /* Bouton « Promotion début d'année » de l'accueil : caché s'il n'y a plus de formule promo */
   (function () {
     const b = document.getElementById("bouton-promo");
     if (b && !(typeof FORMULES !== "undefined" && FORMULES.some((f) => f.promo))) b.remove();
@@ -279,6 +279,28 @@ function demarrerSite() {
       </div>
     </div></footer>`;
 
+  /* Semaine(s) de fermeture prévues dans donnees.js : bandeau d'information */
+  const FERMETURES = typeof SEMAINES_FERMEES !== "undefined" ? SEMAINES_FERMEES : [];
+  const isoJourLocal = (v) => `${v.getFullYear()}-${String(v.getMonth() + 1).padStart(2, "0")}-${String(v.getDate()).padStart(2, "0")}`;
+  const estJourFerme = (iso) => FERMETURES.some((f) => iso >= f.du && iso <= f.au);
+  const dateLongue = (iso) => new Date(iso + "T12:00:00").toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" });
+  {
+    const aujourdhui = isoJourLocal(new Date());
+    const f = FERMETURES.find((x) => aujourdhui <= x.au);
+    if (f && !INFOS.fermeture && !["admin", "preparation"].includes(page)) {
+      // Premier vendredi ouvert après la fermeture
+      const v = new Date(f.au + "T12:00:00");
+      do { v.setDate(v.getDate() + 1); } while (v.getDay() !== 5 || estJourFerme(isoJourLocal(v)));
+      const enCours = aujourdhui >= f.du;
+      document.getElementById("entete").insertAdjacentHTML("afterend", `
+        <div class="fermeture-semaine" role="status">
+          <strong>${enCours ? "Nous sommes fermés cette semaine" : "Nous serons fermés la semaine prochaine"}</strong>
+          <span>du ${dateLongue(f.du)} au ${dateLongue(f.au)}.</span>
+          <span>Vous pouvez déjà commander pour le <b>${dateLongue(isoJourLocal(v))}</b>.</span>
+        </div>`);
+    }
+  }
+
   /* Commandes fermées (réglage de l'admin) : bandeau + boutons d'ajout cachés */
   if (INFOS.fermeture && !["admin", "preparation"].includes(page)) {
     document.body.classList.add("commandes-fermees");
@@ -371,7 +393,7 @@ function demarrerSite() {
     const photoDe = (p) => p.photo || `images/plats/${slug(p.nom)}.jpg`;
 
     document.getElementById("menu-categories").innerHTML =
-      (LES_FORMULES.some((f) => f.promo) ? `<a href="#promo" data-ancre="promo" class="lien-promo">Promo fin d'année</a>` : "") +
+      (LES_FORMULES.some((f) => f.promo) ? `<a href="#promo" data-ancre="promo" class="lien-promo">Promo début d'année</a>` : "") +
       (LES_FORMULES.some((f) => !f.promo) ? `<a href="#formules" data-ancre="formules" class="lien-formules">Formules</a>` : "") +
       CARTE.map((cat) => `<a href="#${cat.ancre}" data-ancre="${cat.ancre}">${echapper(cat.court || cat.categorie)}</a>`).join("");
     document.getElementById("menu-categories").addEventListener("click", (e) => {
@@ -491,7 +513,7 @@ function demarrerSite() {
       </div>`).join("");
     const carteFormuleHtml = (f) => `
           <article class="formule${f.promo ? " formule-promo" : ""}" id="carte-${f.id}">
-            ${f.photo ? `<div class="formule-photo"><img src="${encodeURI(f.photo)}" alt="${echapper(f.nom)}" loading="lazy"><span class="formule-ruban">Offre fin d'année</span></div>` : ""}
+            ${f.photo ? `<div class="formule-photo"><img src="${encodeURI(f.photo)}" alt="${echapper(f.nom)}" loading="lazy"><span class="formule-ruban">Offre début d'année</span></div>` : ""}
             <div class="formule-tete"><h3>${echapper(f.nom)}</h3><span class="formule-prix">${euros(f.prix)}</span></div>
             ${f.accroche ? `<p class="formule-accroche">${echapper(f.accroche)}</p>` : ""}
             <ul class="formule-contenu">${f.composition.map((c) => `<li>${echapper(c.texte)}</li>`).join("")}</ul>
@@ -510,7 +532,7 @@ function demarrerSite() {
         sp.innerHTML = `
           <div class="promo-entete">
             <span class="promo-badge">Promotion spéciale</span>
-            <h2>Nos formules de fin d'année</h2>
+            <h2>Nos formules de début d'année</h2>
             <p class="note">Le goût du partage, l'authenticité en plus. Composez votre formule en quelques choix.</p>
           </div>
           <div class="formules">${promos.map(carteFormuleHtml).join("")}</div>`;
@@ -764,7 +786,7 @@ function demarrerSite() {
       d.setDate(d.getDate() + 1);
       if (d.getDay() !== 5) continue;
       const limite = new Date(d); limite.setDate(d.getDate() - 2); limite.setHours(20, 0, 0, 0);
-      if (maintenant < limite) vendredis.push(new Date(d));
+      if (maintenant < limite && !estJourFerme(isoJourLocal(d))) vendredis.push(new Date(d));
     }
     const isoDe = (v) => `${v.getFullYear()}-${String(v.getMonth() + 1).padStart(2, "0")}-${String(v.getDate()).padStart(2, "0")}`;
     select.innerHTML = vendredis.map((v) => {

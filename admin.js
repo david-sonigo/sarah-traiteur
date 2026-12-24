@@ -152,7 +152,7 @@
       const q = Number(a.q) || 1;
       if (a.t === "formule") {
         ajouter(FORM, a.nom, q);
-        const formule = (typeof FORMULES !== "undefined" ? FORMULES : []).find((f) => f.nom === a.nom);
+        const formule = (typeof FORMULES !== "undefined" ? FORMULES : []).find((f) => f.nom === a.nom || f.nom === String(a.nom || "").replace("fin d'année", "début d'année"));
         // Nombre de lignes par rubrique (ex. 2 plats pour 2 personnes dans une formule 4 personnes)
         const nbLignes = {};
         (a.details || []).forEach((d) => { const k = d.indexOf(" : "); if (k >= 0) nbLignes[d.slice(0, k)] = (nbLignes[d.slice(0, k)] || 0) + 1; });

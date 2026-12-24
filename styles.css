@@ -405,7 +405,7 @@ input:user-invalid, textarea:user-invalid, select:user-invalid { border-color: #
 .commandes-fermees .barre-panier, .commandes-fermees .recommander, .commandes-fermees .commander-flottant,
 .commandes-fermees #formulaire button[type="submit"] { display: none !important; }
 
-/* ================= Promotion spéciale fin d'année ================= */
+/* ================= Promotion spéciale début d'année ================= */
 .bouton-promo {
   display: inline-flex; align-items: center; gap: 14px; margin: 0 auto 18px; padding: 12px 26px 12px 18px;
   border-radius: 999px; text-decoration: none; color: #2a160b; position: relative; overflow: hidden;
@@ -497,3 +497,14 @@ input:user-invalid, textarea:user-invalid, select:user-invalid { border-color: #
   .modale-actions { position: sticky; bottom: -18px; background: #fffdf8; padding: 10px 0 6px; box-shadow: 0 -10px 16px -12px rgba(0, 0, 0, .25); }
   .modale-actions .bouton { font-size: .78rem; letter-spacing: .05em; padding-left: 12px; padding-right: 12px; }
 }
+
+/* Bandeau « fermés la semaine prochaine » (semaines prévues dans donnees.js) */
+.fermeture-semaine {
+  display: flex; flex-wrap: wrap; justify-content: center; align-items: baseline; gap: 4px 8px;
+  text-align: center; padding: 14px 18px; font-size: .95rem; line-height: 1.5;
+  background: linear-gradient(135deg, #fff1c2, #e9c46a 55%, #c8962e); color: #2a160b;
+  border-bottom: 1px solid rgba(0, 0, 0, .08);
+}
+.fermeture-semaine strong { font-weight: 700; color: #6e1a26; }
+.fermeture-semaine b { font-weight: 700; }
+@media (max-width: 600px) { .fermeture-semaine { font-size: .88rem; padding: 12px 14px; flex-direction: column; align-items: center; gap: 2px; } }

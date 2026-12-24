@@ -47,6 +47,13 @@ const ACCOMPAGNEMENTS_AU_CHOIX = [
    - photoEntiere: true = la photo est affichée en entier (sans être recadrée).
    - choix: { nom: "le parfum", liste: [...] } = le client doit choisir une option pour ce produit. */
 
+/* Semaines de fermeture : les vendredis de ces périodes ne sont pas proposés à la commande
+   et un bandeau prévient les clients. Le bandeau disparaît tout seul après la date "au".
+   Pour une autre fermeture, ajouter une ligne { du: "AAAA-MM-JJ", au: "AAAA-MM-JJ" }. */
+const SEMAINES_FERMEES = [
+  { du: "2026-12-28", au: "2027-01-03" },
+];
+
 const CARTE = [
   {
     categorie: "Nos salades",
@@ -182,11 +189,11 @@ const SUGGESTIONS_FORMULE = ["d1", "d2", "x2", "x5"];
    - inclus : élément compris d'office, sans choix
    ========================================================= */
 const FORMULES = [
-  /* ----- Promotion spéciale fin d'année -----
+  /* ----- Promotion spéciale début d'année -----
      promo: true → affichée tout en haut de la carte + bouton sur l'accueil.
      Pour arrêter la promo : supprimer ces deux formules (ou passer promo à false). */
   {
-    id: "fp2", promo: true, nom: "Formule fin d'année 2 personnes", prix: 55,
+    id: "fp2", promo: true, nom: "Formule début d'année 2 personnes", prix: 55,
     photo: "promo-2-personnes.jpg",
     accroche: "Idéal pour deux convives",
     composition: [
@@ -196,7 +203,7 @@ const FORMULES = [
     ],
   },
   {
-    id: "fp4", promo: true, nom: "Formule fin d'année 4 personnes", prix: 100,
+    id: "fp4", promo: true, nom: "Formule début d'année 4 personnes", prix: 100,
     photo: "promo-4-personnes.jpg",
     accroche: "Pour partager en famille ou entre amis",
     composition: [
